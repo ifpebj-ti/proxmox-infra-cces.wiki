@@ -183,8 +183,16 @@ VM.Monitor
 VM.PowerMgmt
 VM.Snapshot
 ```
+### 5.5.4. TemplateCloneR
 
-### 5.5.4. Comparativo de permissões entre roles
+Role para students e researchs. Permite clonar o template para aplicação do cloud-init..
+
+```
+VM.Clone
+VM.Audit
+```
+
+### 5.5.5. Comparativo de permissões entre roles
 
 | Permissão | Student | External Researcher | Internal Researcher |
 |---|---|---|---|
@@ -283,6 +291,7 @@ Configuradas em: **Datacenter → Permissions → Add → Group Permission**
 | `/sdn/zones/localnetwork` | `InternalResearcherRole` | ✅ |
 | `/mapping/pci` | `InternalResearcherRole` | ✅ |
 | `/mapping/usb` | `InternalResearcherRole` | ✅ |
+| `/vms/9000` | `TemplateCloneRole` | ✅ |
 
 ### Grupo `researchers-external`:
 
@@ -294,6 +303,7 @@ Configuradas em: **Datacenter → Permissions → Add → Group Permission**
 | `/sdn/zones/localnetwork` | `ExternalResearcherRole` | ✅ |
 | `/mapping/pci` | `ExternalResearcherRole` | ✅ |
 | `/mapping/usb` | `ExternalResearcherRole` | ✅ |
+| `/vms/9000` | `TemplateCloneRole` | ✅ |
 
 ### Grupo `students`:
 
@@ -303,6 +313,7 @@ Configuradas em: **Datacenter → Permissions → Add → Group Permission**
 | `/storage/local-zfs` | `StudentRole` | ✅ |
 | `/storage/datapool-templates` | `StudentRole` | ✅ |
 | `/sdn/zones/localnetwork` | `StudentRole` | ✅ |
+| `/vms/9000` | `TemplateCloneRole` | ✅ |
 
 > **Nota:** O grupo `students` **não** possui permissão em `/mapping/pci` nem `/mapping/usb` — alunos não têm acesso a GPU nem a dispositivos USB mapeados.
 
