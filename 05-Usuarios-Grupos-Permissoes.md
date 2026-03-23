@@ -185,7 +185,7 @@ VM.Snapshot
 ```
 ### 5.5.4. TemplateCloneR
 
-Role para students e researchs. Permite clonar o template para aplicação do cloud-init..
+Role para students e researchs. Permite clonar o template para aplicação do cloud-init.
 
 ```
 VM.Clone
