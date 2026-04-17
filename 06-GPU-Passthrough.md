@@ -404,7 +404,7 @@ systemctl enable qemu-guest-agent
 systemctl start qemu-guest-agent
 ```
 
-6. Habilite o Guest Agent na VM: **Options → QEMU Guest Agent → Enabled ✅**
+6. Desligue a VM, habilite o Guest Agent na VM: **Options → QEMU Guest Agent → Enabled ✅** e ligue novamente a VM.
 
 ### Resumo: cenários de uso da GPU
 
