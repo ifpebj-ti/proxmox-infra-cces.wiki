@@ -73,7 +73,7 @@ apt update && apt install -y sanoid
 
 ### Configuração
 
-Editar `/etc/sanoid/sanoid.conf`:
+Criar a pasta de configuração com `sudo mkdir -p /etc/sanoid` e criar/editar `/etc/sanoid/sanoid.conf`:
 
 ```ini
 [datapool/research-data]
