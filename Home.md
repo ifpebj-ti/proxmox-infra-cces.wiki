@@ -14,6 +14,16 @@ Documentação completa de configuração do servidor Proxmox VE da **Coordenaç
 | 6 | [[06 — GPU Passthrough|06-GPU-Passthrough]] | IOMMU, VFIO, Resource Mappings, guia do pesquisador, SR-IOV/vGPU |
 | 7 | [[07 — NFS / Research Data|07-NFS-Research-Data]] | Servidor NFS, permissões, guia do usuário, montagem automática |
 
+## Acesso ao servidor
+
+| Endereço | Tipo |
+|---|---|
+| `https://172.26.3.10:8006` | IP direto (rede institucional IFPE) |
+| `https://ia.belojardim.ifpe.edu.br:8006` | DNS institucional |
+| `https://pve01.cces.belojardim.ifpe.edu.br:8006` | DNS do setor CCES |
+
+> **Nota:** O servidor está na rede `172.26.3.0/24` do IFPE Campus Belo Jardim. O acesso à interface web do Proxmox requer estar na rede interna da instituição ou conectado via VPN.
+
 ## Hardware do Servidor
 
 | Componente | Especificação |
@@ -28,4 +38,4 @@ Documentação completa de configuração do servidor Proxmox VE da **Coordenaç
 ---
 
 *Documento gerado em: 2026-03-20*
-*Última atualização: 2026-03-21*
+*Última atualização: 2026-05-13*

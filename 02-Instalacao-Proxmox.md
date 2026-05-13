@@ -28,6 +28,18 @@ update-initramfs -u -k all
 reboot
 ```
 
+## Acesso à interface web
+
+Após a instalação, o Proxmox VE pode ser acessado pelos seguintes endereços:
+
+| Endereço | Tipo |
+|---|---|
+| `https://172.26.3.10:8006` | IP direto (rede institucional IFPE) |
+| `https://ia.belojardim.ifpe.edu.br:8006` | DNS institucional |
+| `https://pve01.cces.belojardim.ifpe.edu.br:8006` | DNS do setor CCES |
+
+> **Nota:** O certificado SSL padrão do Proxmox é autoassinado. O navegador exibirá um aviso de segurança — clique em "Avançado" → "Prosseguir" para continuar.
+
 ---
 
 ← [[01 — Hardware e BIOS|01-Hardware-e-BIOS]] | [[03 — Storage|03-Storage]] →

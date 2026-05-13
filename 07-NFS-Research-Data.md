@@ -10,7 +10,7 @@ O dataset ZFS `datapool/research-data` (SSD 20TB) é compartilhado com as VMs vi
 │                                                          │
 │  /datapool/research-data (ZFS, ZSTD, 20TB)              │
 │  │                                                       │
-│  └── NFS Server ──→ 10.26.7.0/24                    │
+│  └── NFS Server ──→ 172.26.3.0/24                    │
 │                                                          │
 ├─────────────────────────────────────────────────────────┤
 │                                                          │
@@ -28,7 +28,7 @@ O dataset ZFS `datapool/research-data` (SSD 20TB) é compartilhado com as VMs vi
 └─────────────────────────────────────────────────────────┘
 ```
 
-> **Nota:** Todas as VMs na rede `10.26.7.0/24` podem montar o compartilhamento — tanto pesquisadores quanto alunos. O controle de acesso a GPU é feito pelo Proxmox (Resource Mappings); o acesso a dados é via NFS.
+> **Nota:** Todas as VMs na rede `172.26.3.0/24` podem montar o compartilhamento — tanto pesquisadores quanto alunos. O controle de acesso a GPU é feito pelo Proxmox (Resource Mappings); o acesso a dados é via NFS.
 
 ## 7.2. Configuração do servidor NFS no host Proxmox
 
@@ -74,13 +74,13 @@ nano /etc/exports
 Conteúdo:
 
 ```
-/datapool/research-data 10.26.7.0/24(rw,sync,no_subtree_check,all_squash,anonuid=0,anongid=1100)
+/datapool/research-data 172.26.3.0/24(rw,sync,no_subtree_check,all_squash,anonuid=0,anongid=1100)
 ```
 
 | Parâmetro | Função |
 |---|---|
 | `/datapool/research-data` | Diretório compartilhado |
-| `10.26.7.0/24` | Apenas máquinas na rede local do servidor podem acessar |
+| `172.26.3.0/24` | Apenas máquinas na rede local do servidor podem acessar |
 | `rw` | Leitura e escrita |
 | `sync` | Escritas confirmadas em disco antes de responder ao cliente (mais seguro) |
 | `no_subtree_check` | Melhora performance e confiabilidade |
@@ -101,7 +101,7 @@ Saída esperada:
 
 ```
 /datapool/research-data
-                10.26.7.0/24(sync,wdelay,hide,no_subtree_check,anonuid=0,anongid=1100,sec=sys,rw,secure,root_squash,all_squash)
+                172.26.3.0/24(sync,wdelay,hide,no_subtree_check,anonuid=0,anongid=1100,sec=sys,rw,secure,root_squash,all_squash)
 ```
 
 ### Passo 6 — Verificar que o serviço NFS está ativo
@@ -138,7 +138,7 @@ sudo mkdir -p /mnt/research
 ### Passo 3 — Montar o compartilhamento (teste manual)
 
 ```bash
-sudo mount -t nfs 10.26.7.10:/datapool/research-data /mnt/research
+sudo mount -t nfs 172.26.3.10:/datapool/research-data /mnt/research
 ```
 
 ### Passo 4 — Verificar se montou
@@ -150,7 +150,7 @@ df -h | grep research
 Saída esperada:
 
 ```
-10.26.7.10:/datapool/research-data   19T     0   19T   0% /mnt/research
+172.26.3.10:/datapool/research-data   19T     0   19T   0% /mnt/research
 ```
 
 ### Passo 5 — Testar leitura e escrita
@@ -182,7 +182,7 @@ sudo nano /etc/fstab
 Adicione a seguinte linha ao final:
 
 ```
-10.26.7.10:/datapool/research-data /mnt/research nfs defaults,_netdev 0 0
+172.26.3.10:/datapool/research-data /mnt/research nfs defaults,_netdev 0 0
 ```
 
 | Parâmetro | Função |
@@ -208,10 +208,10 @@ Para copiar e colar de uma vez dentro de uma VM nova (Ubuntu/Debian):
 # Instalar cliente NFS, criar ponto de montagem e montar
 sudo apt update && sudo apt install nfs-common -y
 sudo mkdir -p /mnt/research
-sudo mount -t nfs 10.26.7.10:/datapool/research-data /mnt/research
+sudo mount -t nfs 172.26.3.10:/datapool/research-data /mnt/research
 
 # Configurar montagem automática no boot
-echo "10.26.7.10:/datapool/research-data /mnt/research nfs defaults,_netdev 0 0" | sudo tee -a /etc/fstab
+echo "172.26.3.10:/datapool/research-data /mnt/research nfs defaults,_netdev 0 0" | sudo tee -a /etc/fstab
 
 # Verificar
 df -h | grep research

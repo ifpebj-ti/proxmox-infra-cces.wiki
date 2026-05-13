@@ -264,6 +264,49 @@ Configuradas em: **Datacenter → Permissions → Add → Group Permission**
 
 Este guia é para pesquisadores (internos e externos) que desejam criar uma VM com acesso direto a uma GPU NVIDIA RTX 4060.
 
+### Opção recomendada: Usar um template existente
+
+Em vez de criar uma VM do zero e instalar o SO manualmente, **recomenda-se clonar um dos templates pré-configurados disponíveis no servidor**. Os templates já possuem SO instalado, QEMU Guest Agent ativo, cloud-init configurado e suporte a chave SSH — a VM fica pronta em segundos.
+
+#### Templates disponíveis
+
+| Template | ID | SO | Descrição |
+|---|---|---|---|
+| `ubuntu-2404-cloud` | `9000` | Ubuntu 24.04 LTS | Imagem cloud oficial, pré-configurada com cloud-init |
+
+> Novos templates poderão ser adicionados futuramente pelos administradores. Verifique a lista atualizada em **Datacenter → pve01 → ID 9000+** ou consulte os administradores.
+
+#### Como clonar um template
+
+1. Na barra lateral, localize o template desejado (ex: `ubuntu-2404-cloud`, ID 9000)
+2. Clique com o botão direito → **Clone**
+3. Preencha:
+   - **Mode:** `Full Clone`
+   - **Target Storage:** `local-zfs`
+   - **Name:** nome descritivo (ex: `ml-training-ana`)
+   - **Resource Pool:** `researchers` (obrigatório)
+4. Clique em **Clone**
+5. Após clonar, selecione a nova VM → aba **Hardware** e siga o **Passo 2** abaixo para adicionar a GPU
+6. Antes de iniciar, configure o cloud-init: aba **Cloud-Init** → preencha usuário, chave SSH pública e rede → clique em **Regenerate Image**
+7. Inicie a VM — na primeira boot, o cloud-init aplica as configurações automaticamente
+
+> **Vendor-data (pacotes pré-instalados):** Ao clonar o template e usar o snippet correspondente, dois perfis de cloud-init estão disponíveis:
+>
+> | Snippet | Indicado para | O que instala |
+> |---|---|---|
+> | `vendor-data-base.yaml` | VMs **sem GPU** | qemu-guest-agent + Docker Engine + Compose |
+> | `vendor-data-gpu.yaml` | VMs **com GPU** | Base + driver NVIDIA 590 + reboot automático |
+>
+> Para usar, configure no campo **Vendor Data** da aba Cloud-Init da VM.
+
+> **Instalação manual de drivers:** Se não usar o snippet `vendor-data-gpu.yaml`, instale os drivers NVIDIA manualmente dentro da VM após o primeiro boot (ver **Passo 4** abaixo).
+
+---
+
+### Alternativa: Criar a VM manualmente (do zero)
+
+Se preferir instalar o SO do zero a partir de uma ISO, siga os passos abaixo.
+
 ### Passo 1 — Criar a VM
 
 1. Login no Proxmox com sua conta de pesquisador
