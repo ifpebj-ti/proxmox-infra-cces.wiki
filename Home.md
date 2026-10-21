@@ -18,22 +18,37 @@ Documentação completa de configuração do servidor Proxmox VE da **Coordenaç
 
 | Endereço | Tipo |
 |---|---|
-| `https://172.26.3.10:8006` | IP direto (rede institucional IFPE) |
-| `https://ia.belojardim.ifpe.edu.br:8006` | DNS institucional |
-| `https://pve01.cces.belojardim.ifpe.edu.br:8006` | DNS do setor CCES |
+| `https://172.26.3.10:8006` | IP direto do pve01 (rede institucional IFPE) |
+| `https://172.26.3.11:8006` | IP direto do pve02 (rede institucional IFPE) |
+| `https://ia.belojardim.ifpe.edu.br:8006` | DNS institucional para acesso ao cluster |
+| `https://pve01.cces.belojardim.ifpe.edu.br:8006` | DNS do Servidor 1 |
+| `https://pve02.cces.belojardim.ifpe.edu.br:8006` | DNS do Servidor 2 |
 
-> **Nota:** O servidor está na rede `172.26.3.0/24` do IFPE Campus Belo Jardim. O acesso à interface web do Proxmox requer estar na rede interna da instituição ou conectado via VPN.
+> **Nota:** O pve01 e o pve02 estão na rede `172.26.3.0/24` do IFPE Campus Belo Jardim. O DNS institucional permanece como endereço de acesso à interface do cluster. O acesso requer estar na rede interna da instituição ou conectado via VPN.
 
-## Hardware do Servidor
+## Hardware dos Servidores
+
+### pve01 — Servidor 1
 
 | Componente | Especificação |
 |---|---|
 | Placa-mãe | ASUS TUF GAMING X670E-Plus |
-| Processador | AMD Ryzen 9 |
+| Processador | AMD Ryzen 9 7950X 16-Core |
 | Memória RAM | 64 GB DDR5 (4x 16GB) |
 | NVMe (Sistema) | 2x Samsung 990 Pro 4TB (RAID1 ZFS) |
 | SSD (Dados) | 1x SSD 20TB |
 | GPUs | 2x NVIDIA RTX 4060 (ZOTAC) |
+
+### pve02 — Servidor 2
+
+| Componente | Especificação |
+|---|---|
+| Placa-mãe | MSI MPG X870E CARBON WIFI |
+| Processador | AMD Ryzen 9 9950X 16-Core |
+| Memória RAM | 128 GB DDR5 (4x 32GB) |
+| NVMe (Sistema) | 2x Samsung 990 Pro 4TB (RAID1 ZFS) |
+| SSD (Dados) | 1x SSD 20TB |
+| GPUs | 2x NVIDIA GeForce RTX 5060 Ti |
 
 ---
 
