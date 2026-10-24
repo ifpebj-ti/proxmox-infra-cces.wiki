@@ -1,8 +1,26 @@
 # 4. Configuração do Storage
 
-## 3.1. Pool ZFS para dados (SSD 20TB)
+Esta página registra o storage local dos dois hosts. Embora ambos usem o nome de pool ZFS `datapool`, cada pool reside em um SSD físico diferente: os dados de um host não ficam automaticamente disponíveis no outro.
 
-Criação do pool no SSD de 20TB para dados de pesquisa, backups e templates:
+## 4.1. Pool ZFS nos SSDs de 20 TB
+
+O mesmo conjunto de propriedades foi usado para criar o pool local em cada host. Confirme o dispositivo do SSD no próprio servidor antes de executar `zpool create`; a opção `-f` pode sobrescrever metadados existentes.
+
+**pve01**
+
+```
+bash
+zpool create -f \
+  -o ashift=12 \
+  -O compression=lz4 \
+  -O atime=off \
+  -O relatime=on \
+  -O xattr=sa \
+  -O acltype=posixacl \
+  datapool /dev/sda
+```
+
+**pve02**
 
 ```bash
 zpool create -f \
@@ -15,108 +33,99 @@ zpool create -f \
   datapool /dev/sda
 ```
 
-## 3.2. Datasets ZFS criados
+## 4.2. Datasets por host
+
+No pve01, os datasets são usados para pesquisa, backups e templates:
 
 ```bash
-# Dados de pesquisa (compartilhados com VMs/CTs via bind mount ou NFS)
 zfs create datapool/research-data
-
-# Backups de VMs e containers
 zfs create datapool/backups
-
-# ISOs e templates
 zfs create datapool/templates
-```
 
-### Compressão por dataset:
-
-```bash
-# Dados de pesquisa — ZSTD para melhor compressão
 zfs set compression=zstd datapool/research-data
-
-# Backups — ZSTD para melhor compressão
 zfs set compression=zstd datapool/backups
-
-# Templates — mantém LZ4 (herdado do pool)
-```
-
-### TRIM automático para SSD:
-
-```bash
 zpool set autotrim=on datapool
 ```
 
-## 3.3. Datasets removidos (não utilizados)
-
-Datasets inicialmente criados mas removidos por reorganização da estratégia de storage:
+No pve02, foram criados datasets com sufixo do host para deixar explícito que são áreas locais independentes:
 
 ```bash
-# Removidos pois VMs e CTs ficam no local-zfs (NVMe) para melhor performance
-pvesm remove datapool-vms
-pvesm remove datapool-cts
-zfs destroy datapool/vm-disks
-zfs destroy datapool/ct-data
+zfs create datapool/research-data-pve02
+zfs create datapool/backups-pve02
+zfs create datapool/templates-pve02
+
+zfs set compression=zstd datapool/research-data-pve02
+zfs set compression=zstd datapool/backups-pve02
+zpool set autotrim=on datapool
 ```
 
-> **Justificativa:** Os NVMe 990 Pro em RAID1 (~7.400 MB/s leitura, ~1.400K IOPS) oferecem performance muito superior ao SSD de 20TB para I/O aleatório de VMs e containers. O SSD de 20TB fica reservado para dados de pesquisa, backups e templates.
+`templates` mantém a compressão LZ4 herdada do pool. Os nomes dos pools iguais não compartilham nem sincronizam os datasets entre os hosts.
 
-## 3.4. Storages registrados no Proxmox
+## 4.3. Storages de arquivos registrados no Proxmox
+
+Os datasets de backup e templates são registrados como storages do tipo `dir`. Os IDs são diferentes para que os storages locais de cada host não sejam confundidos.
+
+**pve01**
 
 ```bash
-# Storage para backups
 pvesm add dir datapool-backups \
   --path /datapool/backups \
   --content backup
 
-# Storage para ISOs, templates e snippets
 pvesm add dir datapool-templates \
   --path /datapool/templates \
   --content iso,vztmpl,snippets
 ```
 
-## 3.5. Storages desabilitados
+**pve02**
 
 ```bash
-# datapool raiz — redundante, causaria confusão
-pvesm set datapool --disable 1
+pvesm add dir datapool-backups-pve02 \
+  --path /datapool/backups-pve02 \
+  --content backup
 
-# local (/var/lib/vz) — redundante com datapool-templates
-pvesm set local --disable 1
+pvesm add dir datapool-templates-pve02 \
+  --path /datapool/templates-pve02 \
+  --content iso,vztmpl,snippets
 ```
 
-## 3.6. Storage para VMs e Containers (NVMe — alta performance)
+O dataset de pesquisa não é registrado como storage de arquivos do Proxmox. No pve01, `datapool/research-data` é exportado via NFS conforme [[08 — NFS / Research Data|08-NFS-Research-Data]]. O dataset `datapool/research-data-pve02` é uma área local independente; não é a mesma exportação NFS e não é sincronizado com o pve01.
 
-O `local-zfs` (rpool/data nos NVMe 990 Pro em RAID1) foi mantido habilitado como storage principal para discos de VMs e rootfs de containers:
+## 4.4. Storages para discos de VMs e containers
+
+Nos dois hosts, `local-zfs` usa `rpool/data` nos NVMe 990 Pro em RAID1 para os discos de VMs e rootfs de containers. O SSD de 20 TB fica para capacidade, não para I/O aleatório de VMs.
 
 ```bash
 pvesm set local-zfs --content images,rootdir
+pvesm set local --disable 1
 ```
 
-## 3.7. Dados de pesquisa (fora do Proxmox)
+## 4.5. Integração futura ao cluster
 
-O dataset `datapool/research-data` **não foi registrado como storage no Proxmox** para evitar confusão (aparecia como destino de backup indevido). É acessado diretamente pelas VMs e containers via NFS ([[08 — NFS / Research Data|08-NFS-Research-Data]]) ou bind mount (containers LXC).
+A configuração de storages do Proxmox fica em `/etc/pve/storage.cfg` e é compartilhada entre os nós do cluster. Isso compartilha as definições, não o conteúdo dos discos locais.
 
-## 3.8. Mapa final de storage
+Depois que o pve02 entrar no cluster, restrinja cada storage de diretório ao host que contém o respectivo dataset. As definições criadas no pve02 antes do join podem ser substituídas pela configuração recebida do cluster; confirme e, se necessário, recrie-as com o escopo do nó:
 
+```bash
+# Storages locais do pve01
+pvesm set datapool-backups --nodes pve01
+pvesm set datapool-templates --nodes pve01
+
+# Storages locais do pve02
+pvesm set datapool-backups-pve02 --nodes pve02
+pvesm set datapool-templates-pve02 --nodes pve02
 ```
-┌──────────────────────────────────────────────────────────────┐
-│              NVMe 990 Pro x2 — RAID1 (~3.6TB)               │
-│                     ALTA PERFORMANCE                         │
-│                                                              │
-│  local-zfs (rpool/data)                                      │
-│  → Discos de VMs (I/O rápido, GPU workloads)                │
-│  → Rootfs de containers LXC                                  │
-├──────────────────────────────────────────────────────────────┤
-│                   SSD 20TB — CAPACIDADE                      │
-│                                                              │
-│  datapool-backups      → Backups de VMs/CTs                  │
-│  datapool-templates    → ISOs, Templates, Snippets           │
-│  /datapool/research-data → Dados de pesquisa (NFS/bind)      │
-├──────────────────────────────────────────────────────────────┤
-│  DESABILITADOS:                                              │
-│  datapool, local                                             │
-└──────────────────────────────────────────────────────────────┘
-```
+
+Se uma definição não existir após o join, adicione-a novamente usando o ID, caminho e conteúdo correspondentes, incluindo `--nodes pve01` ou `--nodes pve02`. O `local-zfs` pode usar o mesmo ID nos dois nós porque ambos têm `rpool/data` com a mesma finalidade; isso ainda não o torna storage compartilhado.
+
+## 4.6. Inventário final
+
+| Host | NVMe para VMs/CTs | Pool no SSD 20 TB | Storages de backup e templates | Dados de pesquisa |
+|---|---|---|---|---|
+| pve01 | `local-zfs` (`rpool/data`) | `datapool` local | `datapool-backups`, `datapool-templates` | `datapool/research-data`, servido por NFS |
+| pve02 | `local-zfs` (`rpool/data`) | `datapool` local | `datapool-backups-pve02`, `datapool-templates-pve02` | `datapool/research-data-pve02`, local e independente |
+
+Backups guardados no SSD do mesmo host não protegem contra falha desse host ou do próprio SSD. Mantenha uma cópia adicional em outro sistema quando houver destino disponível.
 
 ---
 
