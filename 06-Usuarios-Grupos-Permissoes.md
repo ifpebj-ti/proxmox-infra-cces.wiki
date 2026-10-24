@@ -1,6 +1,6 @@
 # 6. Usuários, Grupos, Permissões e Roles
 
-## 5.1. Visão geral da arquitetura de acesso
+## 6.1. Visão geral da arquitetura de acesso
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -50,14 +50,16 @@
 └──────────────────────────────────────────────────────────────┘
 ```
 
-## 5.2. Realms (Autenticação)
+Após a formação do cluster, usuários Proxmox, grupos, roles, pools, ACLs, tokens e configurações de realm são compartilhados por `/etc/pve`. Cadastre ou altere esses itens uma única vez pela GUI de qualquer nó com quorum. Contas Linux usadas pelo realm `pam`, incluindo as dos administradores, continuam locais a cada host. As definições de storage são compartilhadas, mas os dados e a configuração de hardware/VFIO permanecem locais; Resource Mappings e suas ACLs são cluster-wide.
+
+## 6.2. Realms (Autenticação)
 
 | Realm | Uso | Justificativa |
 |---|---|---|
 | **pam** (Linux PAM) | Admins (Elton, Hítalo, Jailson) | Permite acesso SSH ao host + GUI do Proxmox |
 | **pve** (Proxmox VE) | Pesquisadores, alunos e contas de serviço | Isolado ao GUI/API do Proxmox (mais seguro) |
 
-## 5.3. Grupos
+## 6.3. Grupos
 
 Criados em: **Datacenter → Permissions → Groups → Create**
 
@@ -68,7 +70,7 @@ Criados em: **Datacenter → Permissions → Groups → Create**
 | `researchers-external` | Pesquisadores externos — Visitantes e colaboradores |
 | `students` | Alunos — Criação e gerenciamento de VMs/CTs |
 
-## 5.4. Resource Pools
+## 6.4. Resource Pools
 
 Criados em: **Datacenter → Resource Pool → Create**
 
@@ -77,11 +79,11 @@ Criados em: **Datacenter → Resource Pool → Create**
 | `researchers` | Pool de recursos de pesquisa (acesso a GPU) | researchers-internal + researchers-external |
 | `students` | Pool de recursos dos alunos | students |
 
-## 5.5. Roles (Papéis)
+## 6.5. Roles (Papéis)
 
 Criadas em: **Datacenter → Permissions → Roles → Create**
 
-### 5.5.1. StudentRole
+### 6.5.1. StudentRole
 
 Role para alunos. Permite criar e gerenciar VMs/CTs, mas **sem acesso a GPU** e sem funcionalidades avançadas.
 
@@ -109,7 +111,7 @@ VM.PowerMgmt
 VM.Snapshot
 ```
 
-### 5.5.2. ExternalResearcherRole
+### 6.5.2. ExternalResearcherRole
 
 Role para pesquisadores externos. Tudo do StudentRole **mais** acesso a GPU (usar mapeamentos) e clonagem de VMs.
 
@@ -145,7 +147,7 @@ VM.PowerMgmt
 VM.Snapshot
 ```
 
-### 5.5.3. InternalResearcherRole
+### 6.5.3. InternalResearcherRole
 
 Role para pesquisadores internos (funcionários). Tudo do ExternalResearcherRole **mais** criação de templates, modificação de mapeamentos de GPU e migração de VMs.
 
@@ -183,16 +185,16 @@ VM.Monitor
 VM.PowerMgmt
 VM.Snapshot
 ```
-### 5.5.4. TemplateCloneR
+### 6.5.4. TemplateCloneRole
 
-Role para students e researchs. Permite clonar o template para aplicação do cloud-init.
+Role para students e researchers. Permite clonar o template para aplicação do cloud-init. Use exatamente esse ID ao criar a role e nas ACLs abaixo.
 
 ```
 VM.Clone
 VM.Audit
 ```
 
-### 5.5.5. Comparativo de permissões entre roles
+### 6.5.5. Comparativo de permissões entre roles
 
 | Permissão | Student | External Researcher | Internal Researcher |
 |---|---|---|---|
@@ -206,24 +208,23 @@ VM.Audit
 | Modificar mapeamentos GPU/USB | ❌ | ❌ | ✅ |
 | Migrar VMs | ❌ | ❌ | ✅ |
 
-## 5.6. Usuários
+## 6.6. Usuários
 
-### 5.6.1. Usuários administrativos (realm PAM)
+### 6.6.1. Usuários administrativos (realm PAM)
 
-Primeiro, criar as contas Linux no host (necessário para realm PAM):
+O registro do usuário `@pam` no Proxmox é cluster-wide, mas a conta Linux e sua senha são locais. Verifique e crie as contas em cada nó no qual os administradores precisarão autenticar via PAM ou SSH. Não repita `useradd` para contas que já existam.
 
 ```bash
-useradd -m -s /bin/bash elton
-passwd elton
-
-useradd -m -s /bin/bash hitalo
-passwd hitalo
-
-useradd -m -s /bin/bash jailson
-passwd jailson
+# Execute em cada host. Cria e solicita senha apenas para contas ausentes.
+for user in elton hitalo jailson; do
+	if ! getent passwd "$user" >/dev/null; then
+		useradd -m -s /bin/bash "$user"
+		passwd "$user"
+	fi
+done
 ```
 
-Depois, registrar no Proxmox via **Datacenter → Permissions → Users → Add**:
+Depois que as contas Linux existirem nos nós necessários, registre cada usuário uma única vez no cluster via **Datacenter → Permissions → Users → Add**:
 
 | Campo | Elton | Hítalo | Jailson |
 |---|---|---|---|
@@ -233,7 +234,7 @@ Depois, registrar no Proxmox via **Datacenter → Permissions → Users → Add*
 | Expire | never | never | never |
 | Enabled | ✅ | ✅ | ✅ |
 
-### 5.6.2. Pesquisadores (realm PVE)
+### 6.6.2. Pesquisadores (realm PVE)
 
 Criados via **Datacenter → Permissions → Users → Add**:
 
@@ -249,7 +250,7 @@ Criados via **Datacenter → Permissions → Users → Add**:
 
 > **Expiração:** Pesquisadores externos têm data de expiração configurada conforme o período de colaboração. A conta é desabilitada automaticamente ao expirar.
 
-### 5.6.3. Alunos (realm PVE)
+### 6.6.3. Alunos (realm PVE)
 
 | Campo | Exemplo |
 |---|---|
@@ -261,7 +262,7 @@ Criados via **Datacenter → Permissions → Users → Add**:
 
 > **Expiração:** Contas de alunos sempre têm data de expiração. Renovar conforme necessário.
 
-### 5.6.4. Contas de serviço (Terraform)
+### 6.6.4. Contas de serviço (Terraform)
 
 | Campo | Terraform Research | Terraform Students |
 |---|---|---|
@@ -271,9 +272,9 @@ Criados via **Datacenter → Permissions → Users → Add**:
 | Expire | never | never |
 | Comment | Conta de serviço Terraform — Pesquisadores | Conta de serviço Terraform — Alunos |
 
-## 5.7. Permissões (ACLs)
+## 6.7. Permissões (ACLs)
 
-Configuradas em: **Datacenter → Permissions → Add → Group Permission**
+As ACLs ficam na configuração do cluster. Configure cada entrada uma única vez em **Datacenter → Permissions → Add → Group Permission**, conectando-se a qualquer nó com quorum. ACLs para um storage são vinculadas ao ID do storage; a permissão em `datapool-templates` não concede acesso automaticamente a `datapool-templates-pve02`.
 
 ### Grupo `admins`:
 
@@ -288,6 +289,7 @@ Configuradas em: **Datacenter → Permissions → Add → Group Permission**
 | `/pool/researchers` | `InternalResearcherRole` | ✅ |
 | `/storage/local-zfs` | `InternalResearcherRole` | ✅ |
 | `/storage/datapool-templates` | `InternalResearcherRole` | ✅ |
+| `/storage/datapool-templates-pve02` | `InternalResearcherRole` | ✅ |
 | `/sdn/zones/localnetwork` | `InternalResearcherRole` | ✅ |
 | `/mapping/pci` | `InternalResearcherRole` | ✅ |
 | `/mapping/usb` | `InternalResearcherRole` | ✅ |
@@ -300,6 +302,7 @@ Configuradas em: **Datacenter → Permissions → Add → Group Permission**
 | `/pool/researchers` | `ExternalResearcherRole` | ✅ |
 | `/storage/local-zfs` | `ExternalResearcherRole` | ✅ |
 | `/storage/datapool-templates` | `ExternalResearcherRole` | ✅ |
+| `/storage/datapool-templates-pve02` | `ExternalResearcherRole` | ✅ |
 | `/sdn/zones/localnetwork` | `ExternalResearcherRole` | ✅ |
 | `/mapping/pci` | `ExternalResearcherRole` | ✅ |
 | `/mapping/usb` | `ExternalResearcherRole` | ✅ |
@@ -312,12 +315,15 @@ Configuradas em: **Datacenter → Permissions → Add → Group Permission**
 | `/pool/students` | `StudentRole` | ✅ |
 | `/storage/local-zfs` | `StudentRole` | ✅ |
 | `/storage/datapool-templates` | `StudentRole` | ✅ |
+| `/storage/datapool-templates-pve02` | `StudentRole` | ✅ |
 | `/sdn/zones/localnetwork` | `StudentRole` | ✅ |
 | `/vms/9000` | `TemplateCloneRole` | ✅ |
 
 > **Nota:** O grupo `students` **não** possui permissão em `/mapping/pci` nem `/mapping/usb` — alunos não têm acesso a GPU nem a dispositivos USB mapeados.
 
-## 5.8. API Tokens
+Os storages de backup têm IDs próprios (`datapool-backups` e `datapool-backups-pve02`). Se pesquisadores ou alunos também precisarem iniciar backups manualmente, navegar/restaurar backups ou alocar dados nesses storages, conceda as permissões apropriadas nos respectivos caminhos `/storage/<storage-id>`. A permissão no pool de VMs não concede acesso ao storage automaticamente. Mantenha cada ACL limitada ao storage e aos grupos previstos pela política de acesso.
+
+## 6.8. API Tokens
 
 Criados em: **Datacenter → Permissions → API Tokens → Add**
 
@@ -338,7 +344,7 @@ Criados em: **Datacenter → Permissions → API Tokens → Add**
 
 > ⚠️ **IMPORTANTE:** O secret de cada token só é exibido uma vez no momento da criação. Deve ser copiado e armazenado em local seguro imediatamente.
 
-## 5.9. TFA (Two-Factor Authentication)
+## 6.9. TFA (Two-Factor Authentication)
 
 | Quem | TFA | Tipo |
 |---|---|---|
@@ -365,7 +371,7 @@ Criados em: **Datacenter → Permissions → API Tokens → Add**
 3. TFA: **TOTP**
 4. **OK**
 
-## 5.10. Nota importante: `root@pam` vs. usuários com role `Administrator`
+## 6.10. Nota importante: `root@pam` vs. usuários com role `Administrator`
 
 O Proxmox possui uma distinção importante entre o superusuário `root@pam` e outros usuários com a role `Administrator`:
 
@@ -381,7 +387,7 @@ O Proxmox possui uma distinção importante entre o superusuário `root@pam` e o
 
 > **Boa prática adotada:** O `root@pam` é utilizado **exclusivamente** para gerenciamento de permissões, roles, ACLs e realms. Todas as demais tarefas administrativas do dia a dia (VMs, storage, rede, etc.) são realizadas com as contas pessoais dos administradores (`elton@pam`, `hitalo@pam`, `jailson@pam`). Isso garante rastreabilidade de ações e segue o princípio de menor privilégio.
 
-## 5.11. QEMU Guest Agent
+## 6.11. QEMU Guest Agent
 
 O QEMU Guest Agent deve ser instalado **dentro de cada VM** para permitir comunicação direta entre o Proxmox e o sistema operacional da VM.
 
