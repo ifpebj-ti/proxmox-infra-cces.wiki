@@ -8,11 +8,12 @@ Documentação completa de configuração do servidor Proxmox VE da **Coordenaç
 |---|---|---|
 | 1 | [[01 — Hardware e BIOS|01-Hardware-e-BIOS]] | Especificações do hardware e configurações da UEFI/BIOS |
 | 2 | [[02 — Instalação do Proxmox|02-Instalacao-Proxmox]] | Instalação do Proxmox VE com ZFS RAID1 e configuração do ARC |
-| 3 | [[03 — Storage|03-Storage]] | Pools ZFS, datasets, storages registrados, mapa de storage |
-| 4 | [[04 — Backup|04-Backup]] | Job de backup automático semanal |
-| 5 | [[05 — Usuários, Grupos e Permissões|05-Usuarios-Grupos-Permissoes]] | Realms, grupos, roles, ACLs, API tokens, TFA, QEMU Guest Agent |
-| 6 | [[06 — GPU Passthrough|06-GPU-Passthrough]] | IOMMU, VFIO, Resource Mappings, guia do pesquisador, SR-IOV/vGPU |
-| 7 | [[07 — NFS / Research Data|07-NFS-Research-Data]] | Servidor NFS, permissões, guia do usuário, montagem automática |
+| 3 | [[03 — Rede e Cluster|03-Rede-e-Cluster]] | Configuração básica de rede pós-instalação; switch, cluster e QDevice serão documentados depois |
+| 4 | [[04 — Storage|04-Storage]] | Pools ZFS, datasets, storages registrados, mapa de storage |
+| 5 | [[05 — Backup|05-Backup]] | Job de backup automático semanal |
+| 6 | [[06 — Usuários, Grupos e Permissões|06-Usuarios-Grupos-Permissoes]] | Realms, grupos, roles, ACLs, API tokens, TFA, QEMU Guest Agent |
+| 7 | [[07 — GPU Passthrough|07-GPU-Passthrough]] | IOMMU, VFIO, Resource Mappings, guia do pesquisador, SR-IOV/vGPU |
+| 8 | [[08 — NFS / Research Data|08-NFS-Research-Data]] | Servidor NFS, permissões, guia do usuário, montagem automática |
 
 ## Acesso ao servidor
 
@@ -53,4 +54,4 @@ Documentação completa de configuração do servidor Proxmox VE da **Coordenaç
 ---
 
 *Documento gerado em: 2026-03-20*
-*Última atualização: 2026-05-13*
+*Última atualização: 2026-10-24*

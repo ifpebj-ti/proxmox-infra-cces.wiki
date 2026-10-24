@@ -1,4 +1,4 @@
-# 7. Compartilhamento de Dados de Pesquisa (NFS)
+# 8. Compartilhamento de Dados de Pesquisa (NFS)
 
 ## 7.1. Visão geral
 
@@ -252,4 +252,4 @@ Recomenda-se criar subdiretórios dentro de `/mnt/research` para organizar os da
 
 ---
 
-← [[06 — GPU Passthrough|06-GPU-Passthrough]] | [[Home]]
+← [[07 — GPU Passthrough|07-GPU-Passthrough]] | [[Home]]

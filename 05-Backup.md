@@ -1,4 +1,4 @@
-# 4. Backup e Snapshots
+# 5. Backup e Snapshots
 
 ## 4.1. Job de Backup Automático (VMs)
 
@@ -158,4 +158,4 @@ cp /mnt/research/.zfs/snapshot/autosnap_2026-03-22_00:00:00_daily/meu_projeto/da
 
 ---
 
-← [[03 — Storage|03-Storage]] | [[05 — Usuários, Grupos e Permissões|05-Usuarios-Grupos-Permissoes]] →
+← [[04 — Storage|04-Storage]] | [[06 — Usuários, Grupos e Permissões|06-Usuarios-Grupos-Permissoes]] →

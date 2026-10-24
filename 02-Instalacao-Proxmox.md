@@ -60,4 +60,4 @@ Após a instalação, o Proxmox VE pode ser acessado pelos seguintes endereços:
 
 ---
 
-← [[01 — Hardware e BIOS|01-Hardware-e-BIOS]] | [[03 — Storage|03-Storage]] →
+← [[01 — Hardware e BIOS|01-Hardware-e-BIOS]] | [[03 — Rede e Cluster|03-Rede-e-Cluster]] →

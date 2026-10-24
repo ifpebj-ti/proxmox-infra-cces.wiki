@@ -1,4 +1,4 @@
-# 3. Configuração do Storage
+# 4. Configuração do Storage
 
 ## 3.1. Pool ZFS para dados (SSD 20TB)
 
@@ -94,7 +94,7 @@ pvesm set local-zfs --content images,rootdir
 
 ## 3.7. Dados de pesquisa (fora do Proxmox)
 
-O dataset `datapool/research-data` **não foi registrado como storage no Proxmox** para evitar confusão (aparecia como destino de backup indevido). É acessado diretamente pelas VMs e containers via NFS ([[07 — NFS / Research Data|07-NFS-Research-Data]]) ou bind mount (containers LXC).
+O dataset `datapool/research-data` **não foi registrado como storage no Proxmox** para evitar confusão (aparecia como destino de backup indevido). É acessado diretamente pelas VMs e containers via NFS ([[08 — NFS / Research Data|08-NFS-Research-Data]]) ou bind mount (containers LXC).
 
 ## 3.8. Mapa final de storage
 
@@ -120,4 +120,4 @@ O dataset `datapool/research-data` **não foi registrado como storage no Proxmox
 
 ---
 
-← [[02 — Instalação do Proxmox|02-Instalacao-Proxmox]] | [[04 — Backup|04-Backup]] →
+← [[03 — Rede e Cluster|03-Rede-e-Cluster]] | [[05 — Backup|05-Backup]] →

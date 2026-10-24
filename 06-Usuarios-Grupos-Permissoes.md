@@ -1,4 +1,4 @@
-# 5. Usuários, Grupos, Permissões e Roles
+# 6. Usuários, Grupos, Permissões e Roles
 
 ## 5.1. Visão geral da arquitetura de acesso
 
@@ -415,4 +415,4 @@ Na configuração da VM no Proxmox: **Options → QEMU Guest Agent → Enabled �
 
 ---
 
-← [[04 — Backup|04-Backup]] | [[06 — GPU Passthrough|06-GPU-Passthrough]] →
+← [[05 — Backup|05-Backup]] | [[07 — GPU Passthrough|07-GPU-Passthrough]] →

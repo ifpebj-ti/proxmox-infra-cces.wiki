@@ -1,4 +1,4 @@
-# 6. GPU Passthrough (2x NVIDIA RTX 4060)
+# 7. GPU Passthrough (2x NVIDIA RTX 4060)
 
 ## 6.1. Visão geral
 
@@ -527,4 +527,4 @@ Com as **2x RTX 4060** disponíveis, a estratégia adotada é o **passthrough di
 
 ---
 
-← [[05 — Usuários, Grupos e Permissões|05-Usuarios-Grupos-Permissoes]] | [[07 — NFS / Research Data|07-NFS-Research-Data]] →
+← [[06 — Usuários, Grupos e Permissões|06-Usuarios-Grupos-Permissoes]] | [[08 — NFS / Research Data|08-NFS-Research-Data]] →
