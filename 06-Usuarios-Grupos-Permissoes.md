@@ -42,7 +42,10 @@
 │  ├── terraform-research@pve!terraform                       │
 │  └── terraform-students@pve!terraform                       │
 │                                                              │
-│  GPU ACCESS (RTX 4060 x2):                                   │
+│  GPUs INSTALADAS:                                            │
+│  ├── pve01: RTX 4060 x2                                      │
+│  └── pve02: RTX 5060 Ti x2                                   │
+│  GPU ACCESS:                                                 │
 │  ├── admins               → acesso total                    │
 │  ├── researchers-internal → use + modify mappings           │
 │  └── researchers-external → use only                        │
