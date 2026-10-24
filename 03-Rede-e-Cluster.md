@@ -1,6 +1,6 @@
 # 3. Rede e Cluster
 
-Esta página registra as configurações básicas de rede pós-instalação para pve01 e pve02. A configuração do switch, a criação/entrada no cluster e o QDevice serão documentados em uma etapa futura.
+Esta página registra as configurações básicas de rede pós-instalação para pve01 e pve02, além do procedimento para formar o cluster Proxmox VE e ingressar o segundo nó. A configuração do switch e a implantação de um QDevice permanecem como etapas próprias.
 
 ## Endereçamento dos hosts
 
@@ -104,7 +104,57 @@ ping -c 3 172.26.3.10
 ping -c 3 pve01
 ```
 
-O `ping` valida resolução de nome e conectividade ICMP básica; por si só, não confirma o funcionamento das portas necessárias ao cluster. A futura etapa de cluster deverá também verificar sincronismo de horário, compatibilidade das versões Proxmox VE, comunicação SSH e rede Corosync antes de iniciar o join.
+O `ping` valida resolução de nome e conectividade ICMP básica; por si só, não confirma o funcionamento das portas necessárias ao cluster. Antes de iniciar o procedimento descrito abaixo, verifique também o sincronismo de horário, a compatibilidade das versões Proxmox VE, a comunicação SSH e a rede Corosync.
+
+## Criação do cluster e ingresso do pve02
+
+O procedimento começa pelo pve01 (`172.26.3.10`), que cria o cluster. Em seguida, o pve02 (`172.26.3.11`) ingressa nesse cluster. Não crie clusters independentes nos dois nós.
+
+### Pré-requisitos
+
+Antes de iniciar, confirme nos dois hosts:
+
+- Os nomes, endereços IP e resolução DNS/`/etc/hosts` estão corretos e não serão alterados durante a operação.
+- As versões do Proxmox VE são compatíveis e os relógios estão sincronizados.
+- A comunicação entre os nós permite TCP 22 (SSH), TCP 8006 (API do Proxmox para o join assistido pela interface web) e UDP 5405–5412 (Corosync), inclusive nas regras de firewall aplicáveis.
+- O endereço escolhido para o Link 0 é alcançável e estável nos dois hosts. Na rede documentada, use `172.26.3.10` no pve01 e `172.26.3.11` no pve02. Uma rede dedicada ao Corosync é recomendável quando disponível; ela não está descrita nesta configuração.
+- O pve02 não contém VMs ou containers, nem configurações locais do Proxmox que precisem ser preservadas. O join substitui as configurações do Proxmox em `/etc/pve` no nó ingressante; faça backup e planeje a recuperação antes de prosseguir se houver algo a manter.
+
+### Criar o cluster no pve01
+
+1. Acesse `https://172.26.3.10:8006` e autentique-se no pve01.
+2. Abra **Datacenter → Cluster** e selecione **Create Cluster**.
+3. Informe um nome único para o cluster. O nome não pode ser alterado depois da criação.
+4. Selecione como **Link 0** o endereço de rede do pve01 `172.26.3.10` e crie o cluster. Configure outros links somente se houver redes correspondentes previamente preparadas nos nós.
+5. Aguarde a tarefa terminar e confira o estado pelo Shell do pve01:
+
+```bash
+pvecm status
+pvecm nodes
+```
+
+Antes de ingressar o segundo nó, confirme que o cluster está ativo e que o pve01 aparece como membro.
+
+### Ingressar o pve02
+
+1. No pve01, em **Datacenter → Cluster**, abra **Join Information** e selecione **Copy Information**. Trate esse conteúdo como credencial temporária: não o publique nem o inclua em arquivos de documentação.
+2. Acesse `https://172.26.3.11:8006` e autentique-se no pve02.
+3. Abra **Datacenter → Cluster → Join Cluster**, cole a informação copiada e forneça a senha de `root@pam` do pve01 quando solicitada.
+4. Confira o fingerprint e o nó de destino antes de confirmar. Para o Link 0 local do pve02, selecione `172.26.3.11`; o endereço do pve01 deve ser `172.26.3.10`.
+5. Confirme o join e aguarde a tarefa concluir. A sessão web do pve02 pode ser interrompida durante a atualização dos certificados; recarregue a página e autentique-se novamente.
+
+### Verificações após o join
+
+No Shell de qualquer um dos nós, confira os membros e o quorum:
+
+```bash
+pvecm status
+pvecm nodes
+```
+
+O resultado esperado é a presença de pve01 e pve02 como membros e `Quorate: Yes`. A lista de nós também deve aparecer em **Datacenter → Cluster**. Se o cluster não estiver com quorum, não faça alterações de configuração; investigue primeiro a conectividade e o estado do Corosync.
+
+Com apenas dois votos e sem QDevice, a indisponibilidade de um nó ou a perda de comunicação entre eles pode retirar o quorum e impedir alterações na configuração do cluster. O QDevice não é pré-requisito para criar o cluster nem para realizar este join; planeje-o como etapa posterior. A configuração de HA também deve ser avaliada separadamente, considerando o quorum e a política de failover.
 
 ---
 
