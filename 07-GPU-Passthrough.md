@@ -1,37 +1,49 @@
-# 7. GPU Passthrough (2x NVIDIA RTX 4060)
+# 7. GPU Passthrough — pve01 e pve02
 
-## 6.1. Visão geral
+## 7.1. Visão geral
 
-O GPU passthrough permite que uma GPU física seja atribuída diretamente a uma VM, com performance nativa. Isso é essencial para workloads de pesquisa com machine learning, deep learning, renderização e computação científica com CUDA.
+O GPU passthrough atribui uma GPU física diretamente a uma VM. Endereços PCI, grupos IOMMU, drivers, bootloader e configuração VFIO são locais a cada nó. Resource Mappings e ACLs são configurações do cluster.
 
-### Hardware de GPU do servidor:
+### Inventário de GPUs por nó
 
-| GPU | Modelo | PCI Address | Slot físico | Grupo IOMMU |
+| Nó | GPU | Modelo / IDs PCI | Endereços PCI (VGA + áudio) | Grupo IOMMU observado |
 |---|---|---|---|---|
-| **GPU 1** | NVIDIA RTX 4060 (ZOTAC) | `01:00.0` (VGA) + `01:00.1` (Audio) | PCIe x16 Slot 1 (direto do CPU) | 12 + 13 |
-| **GPU 2** | NVIDIA RTX 4060 (ZOTAC) | `09:00.0` (VGA) + `09:00.1` (Audio) | PCIe x16 Slot 2 (via chipset X670E) | 29 + 30 |
+| pve01 | GPU 1 | RTX 4060 ZOTAC; VGA `10de:2882`, áudio `10de:22be` | `01:00.0` + `01:00.1` | 12 + 13 |
+| pve01 | GPU 2 | RTX 4060 ZOTAC; VGA `10de:2882`, áudio `10de:22be` | `09:00.0` + `09:00.1` | 29 + 30 (após ACS override, conforme levantamento anterior) |
+| pve02 | GPU A | GeForce RTX 5060 Ti PNY; VGA `10de:2d04`, áudio `10de:22eb` | `01:00.0` + `01:00.1` | Grupo 15: as duas funções da GPU |
+| pve02 | GPU B | GeForce RTX 5060 Ti PNY; VGA `10de:2d04`, áudio `10de:22eb` | `03:00.0` + `03:00.1` | Grupo 17: as duas funções da GPU |
 
-### Vídeo do host:
+No pve02, `/proc/cmdline` não contém ACS override, o IOMMU e o interrupt remapping estão ativos, e os grupos 15 e 17 contêm somente as duas funções de cada GPU. Os dados atuais indicam que cada RTX 5060 Ti pode ser passada com sua função de áudio sem ACS override.
 
-O host Proxmox utiliza a **iGPU AMD Raphael** (`11:00.0`, Grupo IOMMU 36) para vídeo básico de console. As duas RTX 4060 ficam **exclusivamente** para passthrough a VMs.
+### Vídeo do host
+
+No pve01, a referência existente é a iGPU AMD Raphael em `11:00.0`. No pve02, a iGPU AMD Granite Ridge aparece em `7a:00.0`, Grupo IOMMU 33. Confirme o driver em uso no próprio nó antes de depender dela para a saída de vídeo do host; não copie o BDF de um nó para o outro.
+
+### Escopo e compatibilidade
+
+As configurações locais de VFIO e os endereços PCI não são compartilhados entre hosts. Um mapping pode ter entradas por nó, mas o Proxmox valida a identidade dos dispositivos; não associe as RTX 5060 Ti aos mappings existentes das RTX 4060. Uma VM com passthrough só pode iniciar nos nós em que seus dispositivos mapeados estão disponíveis. O passthrough direto também não oferece migração ao vivo normal.
 
 ### Regra de exclusividade de GPU:
 
 > ⚠️ **IMPORTANTE:** Uma GPU física só pode ser usada por **uma única VM de cada vez**. Não é possível ligar duas VMs que tenham a mesma GPU mapeada simultaneamente. A segunda VM **falhará ao iniciar** enquanto a primeira estiver ligada.
 >
-> **Exemplo prático com as 2 GPUs do servidor:**
+> **Exemplo prático: duas VMs usando mappings diferentes:**
 >
-> | VM Ana (gpu-rtx4060-01) | VM Carlos (gpu-rtx4060-01) | Resultado |
+> | VM Ana (mapping de uma GPU) | VM Carlos (o mesmo mapping) | Resultado |
 > |---|---|---|
 > | ✅ Ligada | ❌ Tenta ligar | ❌ **Falha** — mesma GPU |
 >
-> | VM Ana (gpu-rtx4060-01) | VM Carlos (gpu-rtx4060-02) | Resultado |
+> | VM Ana (mapping de uma GPU) | VM Carlos (mapping de outra GPU disponível no mesmo nó) | Resultado |
 > |---|---|---|
 > | ✅ Ligada | ✅ Ligada | ✅ **Funciona** — GPUs diferentes |
 >
-> **Resumo:** Com 2 GPUs físicas, no máximo **2 VMs com GPU** podem rodar ao mesmo tempo, cada uma usando uma GPU diferente. Para que uma GPU fique disponível para outra VM, a VM que a está usando deve ser **desligada** primeiro.
+> Com quatro GPUs físicas no cluster, o limite teórico é quatro VMs usando uma GPU cada, desde que as GPUs estejam livres e as VMs sejam executadas nos nós correspondentes. Cada GPU só pode estar atribuída a uma VM ligada por vez.
 
-## 6.2. Passo 1 — Habilitar IOMMU no kernel
+## 7.2. Runbook do pve01 — RTX 4060
+
+Esta é a sequência completa do pve01. Use somente os BDFs, IDs e grupos registrados para ele; para o pve02, siga o runbook específico da seção 7.3.
+
+### Passo 1 — Habilitar/verificar IOMMU e bootloader
 
 Como o Proxmox foi instalado com ZFS, utiliza **systemd-boot** (não GRUB). A configuração é feita em `/etc/kernel/cmdline`.
 
@@ -41,7 +53,7 @@ Como o Proxmox foi instalado com ZFS, utiliza **systemd-boot** (não GRUB). A co
 nano /etc/kernel/cmdline
 ```
 
-Conteúdo final (tudo em **uma linha só**):
+O bloco abaixo registra a linha usada no pve01; `root=ZFS=rpool/ROOT/pve-1` e `boot=zfs` são específicos dessa instalação. Preserve a linha atual. O ACS override faz parte do estado anteriormente registrado no pve01, mas não deve ser copiado para outro nó nem aplicado automaticamente numa nova configuração: confirme a necessidade pelos grupos IOMMU locais, conforme o passo seguinte.
 
 ```
 root=ZFS=rpool/ROOT/pve-1 boot=zfs amd_iommu=on iommu=pt pcie_acs_override=downstream,multifunction
@@ -51,7 +63,7 @@ root=ZFS=rpool/ROOT/pve-1 boot=zfs amd_iommu=on iommu=pt pcie_acs_override=downs
 |---|---|
 | `amd_iommu=on` | Ativa o IOMMU do processador AMD |
 | `iommu=pt` | Modo passthrough — melhor performance para dispositivos que não usam VFIO |
-| `pcie_acs_override=downstream,multifunction` | Separa dispositivos em grupos IOMMU individuais (necessário para a GPU 2 — ver seção 6.3) |
+| `pcie_acs_override=downstream,multifunction` | Altera a apresentação dos grupos IOMMU; a avaliação para o pve01 está no passo 2 deste runbook. |
 
 ### Aplicar e reiniciar:
 
@@ -60,7 +72,7 @@ proxmox-boot-tool refresh
 reboot
 ```
 
-> ⚠️ **NÃO use `update-grub`!** No Proxmox com ZFS, o bootloader é systemd-boot.
+> ⚠️ Esta instrução é específica do pve01, cujo bootloader foi identificado como systemd-boot. No pve02, use o procedimento GRUB da seção 7.3 e não execute `proxmox-boot-tool refresh` para aplicar parâmetros de kernel.
 
 ### Verificar se IOMMU está ativo após reiniciar:
 
@@ -74,11 +86,11 @@ AMD-Vi: IOMMU performance counters supported
 iommu: Default domain type: Passthrough (set via kernel command line)
 ```
 
-## 6.3. Nota sobre ACS Override
+### Passo 2 — Avaliar ACS override no pve01
 
-A **GPU 2** (`09:00.0`) está conectada via chipset X670E, e originalmente compartilhava o **Grupo IOMMU 17** com a placa de rede Ethernet, controladores USB e SATA. Sem o ACS override, fazer passthrough dessa GPU levaria junto esses dispositivos críticos do host.
+No levantamento histórico do pve01, o grupo 17 incluía a GPU 2 e dispositivos críticos do host. O parâmetro `pcie_acs_override=downstream,multifunction` foi usado para que o kernel apresentasse grupos separados; isso não cria isolamento de hardware equivalente a ACS real.
 
-O parâmetro `pcie_acs_override=downstream,multifunction` força o kernel a separar todos os dispositivos em grupos IOMMU individuais, resolvendo o problema.
+O valor abaixo descreve o resultado registrado no pve01, não é recomendação para copiar automaticamente. Se refizer o procedimento, verifique primeiro os grupos sem override e só considere esse parâmetro se não houver alternativa de slot/topologia e o risco de isolamento estiver aceito.
 
 **Antes do ACS override:**
 ```
@@ -94,9 +106,9 @@ Grupo IOMMU 32: USB (0d:00.0) — isolado ✅
 Grupo IOMMU 33: SATA (0e:00.0) — isolado ✅
 ```
 
-> **Sobre segurança:** O ACS override reduz levemente o isolamento entre dispositivos PCIe. Em ambientes de pesquisa controlados, isso é perfeitamente aceitável. Não é recomendado em ambientes de produção com múltiplos tenants não confiáveis.
+> **Sobre segurança:** ACS override pode reduzir o isolamento efetivo entre dispositivos PCIe. Avalie a topologia real e o nível de confiança dos usuários antes de habilitá-lo. No pve02, os grupos atuais já separam cada GPU e sua função de áudio, portanto não aplique override sem uma nova verificação que demonstre necessidade.
 
-## 6.4. Passo 2 — Carregar módulos VFIO no boot
+### Passo 3 — Carregar módulos VFIO no boot (pve01)
 
 ```bash
 nano /etc/modules
@@ -112,7 +124,7 @@ vfio_pci
 
 > **Nota:** `vfio_virqfd` não é mais necessário em kernels 6.x+ — já está integrado ao módulo `vfio`.
 
-## 6.5. Passo 3 — Configurar VFIO para capturar as GPUs
+### Passo 4 — Configurar VFIO para capturar as GPUs (pve01)
 
 As duas GPUs são o mesmo modelo e compartilham os mesmos IDs de dispositivo:
 - GPU (VGA): `10de:2882`
@@ -136,7 +148,7 @@ softdep nouveau pre: vfio-pci
 | `options vfio-pci ids=...` | Diz ao VFIO para capturar os dispositivos com esses IDs PCI |
 | `softdep ... pre: vfio-pci` | Garante que o VFIO carrega **antes** de qualquer driver NVIDIA/nouveau |
 
-## 6.6. Passo 4 — Blacklist dos drivers NVIDIA no host
+### Passo 5 — Blacklist dos drivers NVIDIA no host (pve01)
 
 O host não deve tentar usar as GPUs NVIDIA — ele usa a iGPU AMD Raphael para vídeo.
 
@@ -154,14 +166,14 @@ blacklist nvidia-modeset
 blacklist nvidia-uvm
 ```
 
-## 6.7. Passo 5 — Atualizar initramfs e reiniciar
+### Passo 6 — Atualizar initramfs e reiniciar (pve01)
 
 ```bash
 update-initramfs -u -k all
 reboot
 ```
 
-## 6.8. Passo 6 — Verificar se VFIO capturou as GPUs
+### Passo 7 — Verificar se VFIO capturou as GPUs (pve01)
 
 Após reiniciar:
 
@@ -207,7 +219,75 @@ lspci -nnk | grep -A 3 "11:00.0"
 
 ✅ **iGPU AMD usando `amdgpu` — host com vídeo funcional.**
 
-## 6.9. Passo 7 — Criar Resource Mappings no Proxmox
+## 7.3. Runbook do pve02 — RTX 5060 Ti
+
+Este runbook descreve a primeira configuração do passthrough das duas RTX 5060 Ti PNY do pve02. O host usa UEFI com GRUB. O diagnóstico confirmou AMD-Vi/IOMMU e interrupt remapping ativos, e grupos isolados por GPU: Grupo 15 (`01:00.0` VGA + `01:00.1` áudio) e Grupo 17 (`03:00.0` VGA + `03:00.1` áudio).
+
+Não altere parâmetros de boot para este procedimento. Não edite `/etc/kernel/cmdline`, não execute `proxmox-boot-tool refresh` ou `update-grub`, e não adicione `amd_iommu=on`, `iommu=pt` ou `pcie_acs_override=downstream,multifunction`. A separação atual dos grupos é suficiente para passthrough de cada GPU com seu áudio.
+
+### Passo 1 — Carregar módulos VFIO no boot
+
+Confira `/etc/modules` e acrescente somente os módulos ausentes:
+
+```text
+vfio
+vfio_iommu_type1
+vfio_pci
+```
+
+### Passo 2 — Vincular as GPUs ao VFIO
+
+As duas placas usam VGA `10de:2d04` e áudio HDMI `10de:22eb`. Crie `/etc/modprobe.d/vfio.conf`:
+
+```text
+options vfio-pci ids=10de:2d04,10de:22eb
+softdep nvidia pre: vfio-pci
+softdep nvidia-drm pre: vfio-pci
+softdep nouveau pre: vfio-pci
+```
+
+Crie `/etc/modprobe.d/blacklist-nvidia.conf`:
+
+```text
+blacklist nouveau
+blacklist nvidia
+blacklist nvidia-drm
+blacklist nvidia-modeset
+blacklist nvidia-uvm
+```
+
+### Passo 3 — Atualizar initramfs e reiniciar
+
+Faça esta etapa durante uma janela de manutenção:
+
+```bash
+update-initramfs -u -k all
+reboot
+```
+
+### Passo 4 — Verificar VFIO e iGPU
+
+Após reiniciar, execute:
+
+```bash
+lspci -nnk -d 10de:
+lspci -nnk -s 7a:00.0
+```
+
+Confirme `Kernel driver in use: vfio-pci` para `01:00.0`, `01:00.1`, `03:00.0` e `03:00.1`. Confirme também que a iGPU AMD `7a:00.0` continua disponível para vídeo do host.
+
+### Passo 5 — Criar mappings PCI
+
+Em **Datacenter → Resource Mappings → PCI Devices**, crie um mapping por GPU, selecione o nó `pve02` e habilite **All Functions**:
+
+| Name sugerido | Dispositivo VGA | Função de áudio incluída |
+|---|---|---|
+| `gpu-rtx5060ti-pve02-01` | `01:00.0` — RTX 5060 Ti, `10de:2d04` | `01:00.1` — `10de:22eb` |
+| `gpu-rtx5060ti-pve02-02` | `03:00.0` — RTX 5060 Ti, `10de:2d04` | `03:00.1` — `10de:22eb` |
+
+Selecione cada dispositivo na GUI para que o Proxmox registre os identificadores reais. Não altere os mappings das RTX 4060 do pve01. Os mappings são cluster-wide; confira as ACLs existentes em `/mapping/pci` antes de criar permissões adicionais. VMs com estes mappings devem executar no pve02 e não devem ser consideradas elegíveis para failover ou migração ao pve01.
+
+## 7.10. Passo 7 — Resource Mappings PCI e USB
 
 Os Resource Mappings permitem que administradores pré-definam GPUs e dispositivos USB com nomes amigáveis. Pesquisadores podem então selecioná-los ao criar VMs, sem precisar saber endereços PCI.
 
@@ -237,6 +317,8 @@ Na seção **PCI Devices**, clique em **Add** para cada GPU:
 | Device | `09:00.0` — NVIDIA Corporation AD107 [GeForce RTX 4060] |
 | Map All Functions | ✅ (inclui automaticamente `09:00.1` — áudio HDMI) |
 
+Os mappings específicos das duas RTX 5060 Ti do pve02 estão documentados na seção 7.3.5. Os mappings das 4060 acima continuam associados ao pve01.
+
 #### Mapeamento USB (Dongle mouse/teclado):
 
 Na seção **USB Devices**, clique em **Add**:
@@ -260,9 +342,9 @@ Configuradas em: **Datacenter → Permissions → Add → Group Permission**
 
 > **Nota:** O grupo `students` **não** recebe permissão em `/mapping/pci` nem `/mapping/usb` — alunos não têm acesso a GPU nem a dispositivos USB passthrough.
 
-## 6.10. Guia do pesquisador: Como criar uma VM com GPU
+## 7.11. Guia do pesquisador: Como criar uma VM com GPU
 
-Este guia é para pesquisadores (internos e externos) que desejam criar uma VM com acesso direto a uma GPU NVIDIA RTX 4060.
+Este guia é para pesquisadores (internos e externos) que desejam criar uma VM com acesso direto a uma GPU NVIDIA. Escolha um mapping correspondente ao modelo e ao nó onde a VM será executada.
 
 ### Opção recomendada: Usar um template existente
 
@@ -274,7 +356,7 @@ Em vez de criar uma VM do zero e instalar o SO manualmente, **recomenda-se clona
 |---|---|---|---|
 | `ubuntu-2404-cloud` | `9000` | Ubuntu 24.04 LTS | Imagem cloud oficial, pré-configurada com cloud-init |
 
-> Novos templates poderão ser adicionados futuramente pelos administradores. Verifique a lista atualizada em **Datacenter → pve01 → ID 9000+** ou consulte os administradores.
+> Novos templates poderão ser adicionados futuramente pelos administradores. Verifique em qual nó o template existe e se o storage está disponível no nó onde a VM com GPU será executada, ou consulte os administradores.
 
 #### Como clonar um template
 
@@ -341,9 +423,9 @@ Se preferir instalar o SO do zero a partir de uma ISO, siga os passos abaixo.
 1. Selecione a VM criada → aba **Hardware**
 2. Clique em **Add** → **PCI Device**
 3. **Device Type:** selecione **Mapped Device**
-4. **Device:** selecione uma das GPUs disponíveis:
-   - `gpu-rtx4060-01` — GPU no Slot 1
-   - `gpu-rtx4060-02` — GPU no Slot 2
+4. **Device:** selecione um mapping disponível para o nó/modelo desejado:
+   - `gpu-rtx4060-01` e `gpu-rtx4060-02` — RTX 4060 no pve01
+   - `gpu-rtx5060ti-pve02-01` e `gpu-rtx5060ti-pve02-02` — RTX 5060 Ti no pve02
 5. Marque as opções:
    - ✅ **All Functions** (inclui GPU + áudio HDMI)
    - ✅ **PCI-Express**
@@ -360,27 +442,27 @@ Se preferir instalar o SO do zero a partir de uma ISO, siga os passos abaixo.
 
 ### Passo 2b — Adicionar 2 GPUs à mesma VM (opcional)
 
-É possível passar **ambas as RTX 4060** para uma única VM, para workloads que exijam multi-GPU:
+É possível passar duas GPUs disponíveis no mesmo nó para uma única VM, para workloads que exijam multi-GPU. Não combine mappings de nós diferentes para tentar executar a VM em um único host:
 
 1. Na aba **Hardware** da VM, clique em **Add** → **PCI Device**
-2. Adicione a **primeira GPU** (ex: `gpu-rtx4060-01`):
+2. Adicione a **primeira GPU** (por exemplo, um mapping do nó escolhido):
    - ✅ All Functions
    - ✅ PCI-Express
    - ✅ **Primary GPU** (apenas nesta — só pode ter uma primária)
 3. Clique em **Add** → **PCI Device** novamente
-4. Adicione a **segunda GPU** (ex: `gpu-rtx4060-02`):
+4. Adicione a **segunda GPU** (outro mapping do mesmo nó):
    - ✅ All Functions
    - ✅ PCI-Express
    - ❌ **Primary GPU** (esta fica como secundária)
 
-Dentro da VM, o `nvidia-smi` mostrará ambas:
+Dentro da VM, o `nvidia-smi` deverá mostrar duas GPUs. Os BDFs são enumerados pela VM e podem diferir dos endereços do host:
 
 ```
 +-----------------------------------------------------------------------------------------+
 | GPU  Name                     Bus-Id          ...
 |============================================== ...
-|   0  NVIDIA GeForce RTX 4060  00000000:01:00.0 ...
-|   1  NVIDIA GeForce RTX 4060  00000000:02:00.0 ...
+|   0  NVIDIA GeForce RTX 5060 Ti  <BDF da VM> ...
+|   1  NVIDIA GeForce RTX 5060 Ti  <BDF da VM> ...
 +-----------------------------------------------------------------------------------------+
 ```
 
@@ -388,7 +470,7 @@ Dentro da VM, o `nvidia-smi` mostrará ambas:
 
 | Aspecto | Detalhe |
 |---|---|
-| **VRAM** | Cada GPU tem 8GB VRAM — **não se somam** automaticamente. São 2x 8GB independentes. O framework de ML/DL gerencia a distribuição |
+| **VRAM** | A VRAM não se soma automaticamente. Confira a capacidade da placa específica; há variantes de RTX 5060 Ti com capacidades diferentes. O framework de ML/DL gerencia a distribuição |
 | **Multi-GPU training** | PyTorch (`DataParallel`, `DistributedDataParallel`) e TensorFlow (`MirroredStrategy`) suportam nativamente múltiplas GPUs |
 | **Exclusividade** | Se uma VM estiver usando as 2 GPUs, **nenhuma outra VM** poderá usar GPU até que esta seja desligada |
 | **RAM da VM** | Recomendado **16GB+** ao usar 2 GPUs |
@@ -404,7 +486,7 @@ Dentro da VM, o `nvidia-smi` mostrará ambas:
 | Testes e desenvolvimento geral com CUDA | ✅ 1 GPU por VM (economiza recursos) |
 | Inferência de modelos | ✅ 1 GPU por VM (geralmente suficiente) |
 
-> **Recomendação para o instituto:** Na maioria do tempo, **1 GPU por VM** permite atender **2 pesquisadores simultaneamente**. Reservar o modo **2 GPUs na mesma VM** para workloads que realmente exijam treinamento distribuído ou modelos muito grandes.
+> **Recomendação para o instituto:** Uma GPU por VM pode atender até **quatro pesquisadores simultaneamente** no cluster, duas GPUs por nó, quando todas estiverem livres. Reserve duas GPUs do mesmo nó para uma VM apenas quando o workload precisar de multi-GPU.
 
 ### Passo 3 (Opcional) — Adicionar dongle USB para mouse/teclado
 
@@ -416,7 +498,7 @@ Se marcou **Primary GPU** e vai usar com monitor físico:
 4. **Device:** selecione `dongle-usb-mouse-teclado`
 5. Clique em **Add**
 
-### Passo 4 — Iniciar a VM e instalar drivers
+### Passo 4 — Iniciar a VM e instalar drivers compatíveis
 
 1. Inicie a VM
 2. Instale o sistema operacional normalmente
@@ -424,20 +506,25 @@ Se marcou **Primary GPU** e vai usar com monitor físico:
 
 ```bash
 lspci | grep -i nvidia
-# Esperado: 01:00.0 VGA compatible controller: NVIDIA Corporation AD107 [GeForce RTX 4060]
+# O modelo e o BDF exibidos dependem da GPU mapeada e do nó de destino.
 ```
+
+Para Ubuntu, confirme a versão de driver recomendada e compatível com a placa:
 
 4. Instale os drivers NVIDIA:
 
-**Ubuntu/Debian:**
+**Ubuntu:**
 ```bash
 apt update
-apt install -y nvidia-driver-560
+ubuntu-drivers devices
+ubuntu-drivers install
 reboot
 
 # Após reiniciar, verificar:
 nvidia-smi
 ```
+
+Para a VM criada com o snippet `vendor-data-gpu.yaml`, o driver NVIDIA 590 é instalado automaticamente pelo cloud-init. Em Debian ou outra distribuição, use os repositórios e a documentação da própria distribuição, confirmando suporte ao modelo da GPU antes de instalar.
 
 5. Instale o QEMU Guest Agent:
 
@@ -458,72 +545,50 @@ systemctl start qemu-guest-agent
 | **Desktop remoto** (via RDP/VNC na VM) | ❌ | ❌ | RDP/VNC dentro da VM | 1 ou 2 | Acesso remoto com GPU |
 | **Multi-GPU training** | ❌ ou ✅ | Opcional | SSH ou monitor | 2 | LLMs, modelos grandes, DataParallel |
 
-### Capacidade máxima simultânea de GPU do servidor:
+### Capacidade máxima simultânea de GPU do cluster:
 
 | Configuração | VMs com GPU simultâneas | GPUs por VM | Total de GPUs em uso |
 |---|---|---|---|
-| 1 GPU por VM (2 pesquisadores) | **2** | 1 | 2 |
-| 2 GPUs em 1 VM (1 pesquisador) | **1** | 2 | 2 |
-| 1 VM com GPU + 1 VM sem GPU | **1 com GPU** + ilimitadas sem | 1 | 1 |
-| Nenhuma VM com GPU ligada | **0** | 0 | 0 (ambas livres) |
+| 1 GPU por VM, duas em cada nó | **4** | 1 | 4 |
+| As duas GPUs de um nó em uma VM; uma GPU por VM no outro nó | **3** | 1 ou 2 | 4 |
+| As duas GPUs de cada nó em uma VM | **2** | 2 | 4 |
+| Nenhuma VM com GPU ligada | **0** | 0 | 0 (todas livres) |
 
 > **Lembrete:** VMs **sem GPU** (alunos, containers, VMs de desenvolvimento) podem rodar simultaneamente sem limite relacionado a GPU. A restrição de exclusividade se aplica **apenas** ao passthrough de GPU.
+>
+> Os mappings são locais por nó: uma VM deve usar GPUs disponíveis no mesmo nó. A tabela descreve capacidade física, não garante recursos de CPU/RAM nem posicionamento automático entre nós.
 
-## 6.11. Nota sobre SR-IOV e vGPU (particionamento de GPU)
+## 7.12. Nota sobre SR-IOV e vGPU (particionamento de GPU)
 
 ### O que é SR-IOV / vGPU?
-
-SR-IOV (Single Root I/O Virtualization) e vGPU permitem dividir **1 GPU física** em **múltiplas GPUs virtuais**, cada uma com uma fatia dedicada da VRAM e dos cores CUDA, e passá-las para VMs diferentes simultaneamente:
+SR-IOV e vGPU são tecnologias diferentes de virtualização de dispositivos. Quando suportada oficialmente pelo hardware e pelos drivers, uma GPU pode expor funções virtuais ou dispositivos mediados para VMs. O exemplo abaixo é conceitual e não representa uma configuração disponível neste cluster:
 
 ```
-GPU Física (8GB VRAM)
-├── vGPU 1 (4GB VRAM) → VM-pesquisador-ana
-└── vGPU 2 (4GB VRAM) → VM-pesquisador-carlos
+GPU Física (recursos dependem do modelo e da solução)
+├── dispositivo virtual → VM-pesquisador-ana
+└── dispositivo virtual → VM-pesquisador-carlos
 ```
 
-Isso aumentaria significativamente a capacidade de atendimento simultâneo do servidor.
-
-### Por que NÃO funciona com a RTX 4060
-
-| Aspecto | Detalhe |
-|---|---|
-| **Hardware** | O chip AD107 da RTX 4060 **tem** o hardware capaz de SR-IOV |
-| **Firmware** | A NVIDIA **bloqueia via firmware** essa funcionalidade em GPUs consumer (GeForce) |
-| **Driver** | O driver oficial da NVIDIA **não expõe** vGPU para GPUs GeForce |
-| **Licenciamento** | vGPU requer **licença NVIDIA vGPU Software** (paga, por GPU/ano) |
-
-A NVIDIA reserva SR-IOV/vGPU **exclusivamente** para suas GPUs profissionais e datacenter:
-
-| GPU | vGPU / SR-IOV | Tipo | Preço aproximado |
-|---|---|---|---|
-| GeForce RTX 4060 | ❌ Bloqueado | Consumer | ~$300 |
-| GeForce RTX 4090 | ❌ Bloqueado | Consumer | ~$1.600 |
-| RTX A4000 / A5000 | ✅ Suportado | Profissional | ~$1.000 - $2.500 |
-| NVIDIA A16 (4 GPUs em 1 placa) | ✅ Suportado | Datacenter | ~$3.000 |
-| NVIDIA L4 | ✅ Suportado | Datacenter | ~$2.500 |
-| NVIDIA L40 / L40S | ✅ Suportado | Datacenter | ~$7.000 - $10.000 |
-
-> ⚠️ **Existe um hack não-oficial** (`vgpu_unlock`) que desbloqueia vGPU em GPUs GeForce. No entanto, é **instável, sem suporte, viola os termos de uso da NVIDIA** e **não é recomendado para ambientes de produção ou pesquisa**.
+Ativar SR-IOV na UEFI/BIOS da placa-mãe não significa que a GPU ofereça SR-IOV ou vGPU. A disponibilidade depende do modelo exato, firmware, driver, versão do hypervisor e, em algumas soluções, licenciamento. O suporte a vGPU não foi validado para as RTX 4060 ou RTX 5060 Ti deste cluster. Não conte com esse recurso para planejamento de capacidade; este guia cobre passthrough integral.
 
 ### Estratégia atual do instituto (sem vGPU)
 
-Com as **2x RTX 4060** disponíveis, a estratégia adotada é o **passthrough direto**:
+Com quatro GPUs GeForce no cluster (duas RTX 4060 no pve01 e duas RTX 5060 Ti no pve02), a estratégia documentada é o **passthrough direto**:
 
 | Estratégia | Como funciona | Pesquisadores simultâneos com GPU |
 |---|---|---|
-| **1 GPU por VM** (recomendado) | Cada GPU inteira atribuída a uma VM | **2 pesquisadores simultâneos** |
-| **2 GPUs em 1 VM** | Ambas GPUs para uma única VM (multi-GPU) | **1 pesquisador** (com mais poder computacional) |
+| **1 GPU por VM** (recomendado) | Cada GPU inteira atribuída a uma VM | Até **4 pesquisadores simultâneos** (2 por nó) |
+| **2 GPUs de um nó em 1 VM** | As duas GPUs daquele nó atribuídas à mesma VM | Reduz em uma a quantidade de VMs com GPU que podem usar aquele nó |
 | **Time-sharing** | Pesquisadores se revezam no uso das GPUs | **Ilimitado** (porém não simultâneo) |
 
 ### Futuro: opções de expansão se a demanda crescer
 
 | Opção | Vantagem | Investimento |
 |---|---|---|
-| **Mais GPUs consumer** (RTX 4060/4070) | Sem custo de licença, passthrough direto, simples | ~$300 cada (necessita slots PCIe disponíveis) |
-| **NVIDIA A16** (4 GPUs em 1 placa) | Até 16 vGPUs simultâneas em 1 slot | ~$3.000 + licença vGPU (~$2.000/ano) |
-| **NVIDIA L4** | Eficiente para inferência, suporte vGPU | ~$2.500 + licença vGPU |
+| Mais GPUs com passthrough integral | Aumenta a quantidade de GPUs físicas atribuíveis a VMs | Verificar slots, alimentação, refrigeração e suporte do host |
+| Hardware com suporte oficial a vGPU | Pode permitir compartilhar recursos entre VMs | Validar compatibilidade, licenciamento e custo vigentes com o fabricante |
 
-> **Recomendação:** Para o instituto, comprar **mais GPUs consumer** e fazer passthrough direto tende a ser mais custo-efetivo do que investir em vGPU profissional com licenciamento anual, a menos que a demanda exija muitas vGPUs simultâneas (10+).
+> **Recomendação:** dimensione a expansão conforme a demanda e valide preço, compatibilidade, suporte e licenciamento vigentes. Não assuma que SR-IOV/vGPU está disponível porque a opção foi habilitada na UEFI/BIOS.
 
 ---
 
