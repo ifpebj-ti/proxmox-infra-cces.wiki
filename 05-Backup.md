@@ -1,16 +1,19 @@
 # 5. Backup e Snapshots
 
-## 5.1. Job de Backup Automático (VMs)
+## 5.1. Jobs de Backup Automático (VMs e containers)
 
-Configurado via GUI do Proxmox (Datacenter → Backup):
+Configure dois jobs independentes via GUI do Proxmox em **Datacenter → Backup**. Cada job deve ser limitado ao nó onde estão os guests e o storage de destino, pois os storages de backup são locais e não compartilhados.
 
-| Parâmetro | Valor |
-|---|---|
-| **Agenda** | Todo domingo às 01:00 |
-| **Seleção** | Todas as VMs e containers |
-| **Storage de destino** | datapool-backups |
-| **Retenção** | Últimas 4 cópias |
-| **Modo** | Snapshot (padrão) |
+| Parâmetro | Job do pve01 | Job do pve02 |
+|---|---|---|
+| **Nó** | `pve01` | `pve02` |
+| **Agenda** | Todo domingo às 01:00 | Todo domingo às 01:00 |
+| **Seleção** | Todas as VMs e containers do pve01 | Todas as VMs e containers do pve02 |
+| **Storage de destino** | `datapool-backups` | `datapool-backups-pve02` |
+| **Retenção** | Últimas 4 cópias | Últimas 4 cópias |
+| **Modo** | Snapshot (padrão) | Snapshot (padrão) |
+
+No formulário de cada job, selecione o nó correspondente no campo **Node**. Assim, o job do pve02 não tentará usar o storage local do pve01, e vice-versa.
 
 ## 5.2. ZFS Snapshots — Dados de Pesquisa
 
