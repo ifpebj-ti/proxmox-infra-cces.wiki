@@ -70,11 +70,13 @@ Os datasets de backup e templates são registrados como storages do tipo `dir`. 
 ```bash
 pvesm add dir datapool-backups \
   --path /datapool/backups \
-  --content backup
+  --content backup \
+  --nodes pve01
 
 pvesm add dir datapool-templates \
   --path /datapool/templates \
-  --content iso,vztmpl,snippets
+  --content iso,vztmpl,snippets \
+  --nodes pve01
 ```
 
 **pve02**
@@ -82,12 +84,16 @@ pvesm add dir datapool-templates \
 ```bash
 pvesm add dir datapool-backups-pve02 \
   --path /datapool/backups-pve02 \
-  --content backup
+  --content backup \
+  --nodes pve02
 
 pvesm add dir datapool-templates-pve02 \
   --path /datapool/templates-pve02 \
-  --content iso,vztmpl,snippets
+  --content iso,vztmpl,snippets \
+  --nodes pve02
 ```
+
+Em um cluster, cada `pvesm add` cria uma definição em `/etc/pve/storage.cfg`, compartilhada entre os nós. Execute cada comando uma única vez, a partir do host que contém o caminho local indicado, e informe `--nodes` para que o storage não seja considerado disponível nos demais nós.
 
 O dataset de pesquisa não é registrado como storage de arquivos do Proxmox. No pve01, `datapool/research-data` é exportado via NFS conforme [[08 — NFS / Research Data|08-NFS-Research-Data]]. O dataset `datapool/research-data-pve02` é uma área local independente; não é a mesma exportação NFS e não é sincronizado com o pve01.
 
@@ -100,23 +106,34 @@ pvesm set local-zfs --content images,rootdir
 pvesm set local --disable 1
 ```
 
-## 4.5. Integração futura ao cluster
+Em cluster, `storage.cfg` é compartilhado; execute esses comandos uma única vez em qualquer nó com quorum. Eles alteram a definição compartilhada, não criam nem replicam os pools ou os dados locais.
 
-A configuração de storages do Proxmox fica em `/etc/pve/storage.cfg` e é compartilhada entre os nós do cluster. Isso compartilha as definições, não o conteúdo dos discos locais.
+## 4.5. Storages locais no cluster
 
-Depois que o pve02 entrar no cluster, restrinja cada storage de diretório ao host que contém o respectivo dataset. As definições criadas no pve02 antes do join podem ser substituídas pela configuração recebida do cluster; confirme e, se necessário, recrie-as com o escopo do nó:
+A configuração de storages do Proxmox fica em `/etc/pve/storage.cfg` e é compartilhada entre os nós do cluster. Os comandos `pvesm set` e `pvesm add` atualizam esse arquivo; execute cada alteração uma única vez, como `root`, em qualquer nó com quorum. O escopo `--nodes` limita onde a definição pode ser usada, mas não compartilha nem sincroniza os dados dos discos locais.
+
+As definições dos storages locais do pve01 já foram limitadas a `pve01`. Após o join, as definições locais do pve02 não foram preservadas na configuração compartilhada; por isso, adicione-as se ainda não existirem e restrinja-as a `pve02`.
 
 ```bash
-# Storages locais do pve01
+# Se as definições do pve01 já existirem, apenas confirme/aplique o escopo:
 pvesm set datapool-backups --nodes pve01
 pvesm set datapool-templates --nodes pve01
 
-# Storages locais do pve02
-pvesm set datapool-backups-pve02 --nodes pve02
-pvesm set datapool-templates-pve02 --nodes pve02
+# No shell do pve02, adicione cada definição ausente uma única vez:
+pvesm add dir datapool-backups-pve02 \
+  --path /datapool/backups-pve02 \
+  --content backup \
+  --nodes pve02
+
+pvesm add dir datapool-templates-pve02 \
+  --path /datapool/templates-pve02 \
+  --content iso,vztmpl,snippets \
+  --nodes pve02
 ```
 
-Se uma definição não existir após o join, adicione-a novamente usando o ID, caminho e conteúdo correspondentes, incluindo `--nodes pve01` ou `--nodes pve02`. O `local-zfs` pode usar o mesmo ID nos dois nós porque ambos têm `rpool/data` com a mesma finalidade; isso ainda não o torna storage compartilhado.
+Se uma definição já existir, não execute `pvesm add` novamente para o mesmo ID; use `pvesm set <storage-id> --nodes <node>` para ajustar o escopo. Antes de adicionar, confirme que o dataset está montado no host indicado e que o caminho corresponde ao mountpoint esperado. Confira o resultado com `pvesm status` em cada nó; cada storage local deve estar ativo apenas no host que contém seus dados.
+
+O `local-zfs` pode usar o mesmo ID nos dois nós porque ambos têm `rpool/data` com a mesma finalidade; isso ainda não o torna storage compartilhado.
 
 ## 4.6. Inventário final
 
