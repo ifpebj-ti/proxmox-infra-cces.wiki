@@ -434,6 +434,8 @@ Se preferir instalar o SO do zero a partir de uma ISO, siga os passos abaixo.
    - **Não marcar** se deseja acessar a VM apenas pelo console web do Proxmox (VNC)
 7. Clique em **Add**
 
+> **Nota sobre o checkbox PCI-Express:** em **Advanced → PCI-Express**, o checkbox é o que faz o QEMU anexar a placa a uma árvore PCIe real, em vez da ponte PCI convencional. Sem ele, a guest não vê a capability Express/FLR (Function Level Reset). Para uso normal (CUDA, `nvidia-smi`, treinamento), alguns tutoriais e abstrações ignoram esse checkbox sem consequência prática — o comportamento é idêntico. Porém, ele é **pré-requisito obrigatório para o gpu-unlock** e, provavelmente, para outras técnicas que dependem de FLR. Por isso, a recomendação deste guia é **sempre marcar ✅ PCI-Express** ao adicionar uma GPU.
+
 > **Nota sobre Primary GPU:**
 > - **Primary GPU ✅ (marcado):** A VM envia vídeo para a saída HDMI/DP física da GPU. O console web do Proxmox (noVNC) **não terá imagem**. É necessário conectar um monitor físico.
 > - **Primary GPU ❌ (desmarcado):** A VM mantém vídeo no console web do Proxmox (noVNC). A GPU fica disponível para computação CUDA, mas **não envia vídeo** para monitor físico após o boot do SO.
